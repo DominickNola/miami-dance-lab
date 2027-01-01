@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#070b13" />
+  <title>Miami Dance Lab — Video Clip Dance Extractor</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070b13'/%3E%3Cpath d='M16 26V14' stroke='%23ffc323' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M16 14C13 10 9 9 5 11M16 14C13 8 10 6 7 5M16 14C19 10 23 9 27 11M16 14C19 8 22 6 25 5M16 14C15.5 9 16 6 16 4' stroke='%2300f0ff' stroke-width='2.2' stroke-linecap='round' fill='none'/%3E%3Cpath d='M10 26H22' stroke='%23ff2e88' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <meta name="description" content="Standalone video-to-dance pose extractor and beat-loop sampler for the Miami Night Out neon stick-figure crew. Runs locally in browser and iPad Safari." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=1" />
+</head>
+<body>
+  <div id="app-shell">
+    <!-- Top Studio Header -->
+    <header class="top-bar">
+      <div class="brand-cluster">
+        <div class="brand-badge" aria-label="Miami Dance Lab">
+          <svg class="palm-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path d="M12 21V11" stroke="#ffc323" stroke-width="2" stroke-linecap="round"/>
+            <path d="M12 11C10 8 6.5 7 3.5 8.5M12 11C9.5 6.5 7.5 4.5 5 4M12 11C14 8 17.5 7 20.5 8.5M12 11C14.5 6.5 16.5 4.5 19 4M12 11C11.5 7.2 12 4.5 12 3" stroke="#00f0ff" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+            <path d="M7 21H17" stroke="#ff2e88" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <h1>MIAMI DANCE LAB</h1>
+        </div>
+
+        <label class="clip-pill" for="video-file-input" id="clip-pill-btn" title="Load a video clip from Photos or Files">
+          <span class="clip-icon" aria-hidden="true">▤</span>
+          <span id="clip-name-label">shuffle_demo.clip</span>
+          <span class="clip-action-tag">LOAD VIDEO</span>
+        </label>
+        <input id="video-file-input" type="file" accept="video/*,.mp4,.mov,.webm,.m4v" hidden />
+
+        <button id="btn-live-camera" class="hw-btn camera-btn" type="button" title="Use iPad or desktop camera to test live pose tracking">
+          <span class="cam-dot" aria-hidden="true"></span>
+          <span>LIVE CAM</span>
+        </button>
+      </div>
+
+      <div class="timing-cluster">
+        <div class="bpm-rack" role="group" aria-label="Tempo BPM controls">
+          <button id="btn-bpm-down" class="mini-step-btn" type="button" aria-label="Decrease BPM">−</button>
+          <button id="btn-bpm-tap" class="bpm-readout" type="button" title="Tap repeatedly to set BPM">
+            <span id="bpm-value">124</span>
+            <span class="bpm-unit">BPM</span>
+          </button>
+          <button id="btn-bpm-up" class="mini-step-btn" type="button" aria-label="Increase BPM">+</button>
+        </div>
+
+        <div class="bar-selector" role="group" aria-label="Loop length in bars">
+          <button class="bar-btn" data-bars="2" type="button">2 BARS</button>
+          <button class="bar-btn active" data-bars="4" type="button">4 BARS</button>
+          <button class="bar-btn" data-bars="8" type="button">8 BARS</button>
+        </div>
+      </div>
+
+      <div class="export-cluster">
+        <button id="btn-extract-loop" class="hw-btn extract-btn hidden" type="button">
+          <span class="scan-pulse" aria-hidden="true"></span>
+          <span id="extract-btn-label">SCAN LOOP</span>
+        </button>
+        <button id="btn-export-json" class="export-btn" type="button">
+          <span aria-hidden="true">↗</span>
+          <span>EXPORT .JSON</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Split Stage Workspace -->
+    <main class="workspace-grid">
+      <!-- Left Pane: Source Video + Pose Tracker -->
+      <section class="studio-pane" id="source-pane" aria-label="Source video and pose tracker">
+        <div class="pane-header">
+          <div class="pane-title">
+            <span class="status-dot cyan"></span>
+            <span>SOURCE VIDEO + POSE TRACKER</span>
+          </div>
+          <div class="pane-tools">
+            <span id="tracker-mode-badge" class="mode-pill">DEMO LOOP</span>
+            <button id="btn-model-quality" class="chip-btn" type="button" title="Switch MediaPipe model speed vs accuracy">LITE AI</button>
+            <button id="btn-toggle-labels" class="chip-btn active" type="button" title="Show joint coordinates overlay">NODES</button>
+          </div>
+        </div>
+
+        <div class="viewport-frame" id="video-drop-zone">
+          <video id="source-video" playsinline webkit-playsinline muted loop crossorigin="anonymous"></video>
+          <canvas id="tracker-overlay"></canvas>
+
+          <!-- Drag / Tap Drop Overlay -->
+          <div id="drop-hint-banner" class="drop-hint-banner">
+            <button id="btn-drop-browse" class="banner-pill" type="button">Tap or Drop MP4 / MOV to Extract Real Moves</button>
+          </div>
+
+          <!-- Scan Progress Overlay -->
+          <div id="scan-progress-overlay" class="scan-overlay hidden" role="status" aria-live="polite">
+            <div class="scan-card">
+              <div class="scan-title" id="scan-status-title">LOADING MEDIAPIPE AI...</div>
+              <div class="scan-sub" id="scan-status-sub">Preparing pose tracker for iPad / browser</div>
+              <div class="scan-bar-track">
+                <div class="scan-bar-fill" id="scan-bar-fill"></div>
+              </div>
+              <div class="scan-footer">
+                <span id="scan-percent">0%</span>
+                <button id="btn-cancel-scan" class="chip-btn danger" type="button">CANCEL</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live Camera Capture Controls -->
+          <div id="camera-hud" class="camera-hud hidden">
+            <span id="camera-status-text">LIVE TRACKING — STEP BACK SO FULL BODY IS VISIBLE</span>
+            <div class="camera-hud-actions">
+              <button id="btn-record-cam" class="hw-btn record-btn" type="button">● REC LOOP</button>
+              <button id="btn-stop-cam" class="chip-btn danger" type="button">STOP CAM</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Pane: Miami Crew Live Preview -->
+      <section class="studio-pane" id="preview-pane" aria-label="Miami crew live preview">
+        <div class="pane-header">
+          <div class="pane-title">
+            <span class="status-dot gold"></span>
+            <span>MIAMI CREW LIVE PREVIEW</span>
+          </div>
+          <div class="pane-tools">
+            <div class="beat-leds" id="beat-leds" aria-label="Beat position">
+              <span class="beat-led active">1</span>
+              <span class="beat-led">2</span>
+              <span class="beat-led">3</span>
+              <span class="beat-led">4</span>
+            </div>
+            <button id="btn-crew-mode" class="chip-btn active" type="button">CREW ×3</button>
+            <button id="btn-stage-lights" class="chip-btn active" type="button">CLUB FX</button>
+          </div>
+        </div>
+
+        <div class="viewport-frame stage-frame">
+          <canvas id="stage-preview"></canvas>
+          <div class="stage-overlay-tag" id="stage-clip-tag">HOUSE SHUFFLE • 4 BARS</div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom DJ Loop Timeline & Studio Controls -->
+    <footer class="bottom-dock">
+      <!-- Beat-Grid Waveform + Draggable Gold IN/OUT Handles -->
+      <div class="waveform-rack" id="waveform-rack">
+        <canvas id="waveform-canvas"></canvas>
+        <div class="loop-readout" id="loop-time-readout">IN 0.00s — OUT 7.74s (4 BARS)</div>
+      </div>
+
+      <!-- Transport, Sliders & Saved Presets -->
+      <div class="controls-strip">
+        <div class="transport-group">
+          <button id="btn-play-toggle" class="play-circle playing" type="button" aria-label="Play or pause loop">
+            <span id="play-icon">❚❚</span>
+          </button>
+          <button id="btn-jump-start" class="transport-btn" type="button" title="Snap to Beat 1" aria-label="Jump to Beat 1">⏮</button>
+          <button id="btn-step-back" class="transport-btn" type="button" title="Step back 1/4 beat" aria-label="Step back">◀</button>
+          <button id="btn-step-fwd" class="transport-btn" type="button" title="Step forward 1/4 beat" aria-label="Step forward">▶</button>
+        </div>
+
+        <div class="sliders-group">
+          <label class="slider-control" for="slider-smoothing">
+            <div class="slider-meta">
+              <span>SMOOTHING</span>
+              <span class="slider-val" id="val-smoothing">42%</span>
+            </div>
+            <input id="slider-smoothing" type="range" min="0" max="100" value="42" />
+          </label>
+
+          <label class="slider-control" for="slider-energy">
+            <div class="slider-meta">
+              <span>ENERGY</span>
+              <span class="slider-val" id="val-energy">1.15x</span>
+            </div>
+            <input id="slider-energy" type="range" min="70" max="160" value="115" />
+          </label>
+
+          <label class="slider-control" for="slider-looseness">
+            <div class="slider-meta">
+              <span>LOOSENESS</span>
+              <span class="slider-val" id="val-looseness">35%</span>
+            </div>
+            <input id="slider-looseness" type="range" min="0" max="100" value="35" />
+          </label>
+        </div>
+
+        <div class="toggles-group">
+          <button id="btn-floor-lock" class="toggle-switch active" type="button" role="switch" aria-checked="true">
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+            <span>FLOOR LOCK</span>
+          </button>
+          <button id="btn-mirror" class="toggle-switch" type="button" role="switch" aria-checked="false">
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+            <span>MIRROR</span>
+          </button>
+        </div>
+
+        <div class="presets-group">
+          <span class="presets-label">SAVED DANCE PRESETS</span>
+          <div class="preset-chips" id="preset-chips"></div>
+        </div>
+      </div>
+
+      <!-- Status Bar -->
+      <div class="status-bar">
+        <div class="status-left" id="status-readout">OUTPUT: MNO DANCE JSON v1 • 16 SAMPLES/BEAT • 256 FRAMES • 124 BPM</div>
+        <div class="status-right">
+          <span class="ipad-badge">iPAD TOUCH READY</span>
+          <button id="btn-import-json" class="link-btn" type="button">IMPORT .JSON</button>
+          <input id="json-file-input" type="file" accept=".json,application/json" hidden />
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Export Modal -->
+  <div id="export-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="export-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="export-modal-title">EXPORT MIAMI NIGHT OUT DANCE CLIP</h2>
+        <button id="btn-close-modal" class="chip-btn" type="button" aria-label="Close export modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="export-form-row">
+          <label class="field-group" for="export-clip-name">
+            <span>CLIP NAME</span>
+            <input id="export-clip-name" type="text" value="HOUSE_SHUFFLE" maxlength="32" />
+          </label>
+          <div class="export-stats" id="export-stats-box"></div>
+        </div>
+        <pre class="json-preview" id="json-preview-code"></pre>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-save-preset" class="hw-btn" type="button">SAVE TO LAB PRESETS</button>
+        <button id="btn-copy-json" class="hw-btn" type="button">COPY JSON</button>
+        <button id="btn-share-json" class="hw-btn hidden" type="button">SHARE (iPAD)</button>
+        <button id="btn-download-json" class="export-btn" type="button">DOWNLOAD .JSON</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast feedback -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="poseMath.js?v=1"></script>
+  <script src="presets.js?v=1"></script>
+  <script src="stagePreview.js?v=1"></script>
+  <script src="poseExtractor.js?v=1"></script>
+  <script src="app.js?v=1"></script>
+</body>
+</html>
